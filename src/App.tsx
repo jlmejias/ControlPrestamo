@@ -180,6 +180,39 @@ function openStatement(state: LoanState) {
   downloadUrl(url, filename);
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+function SignOutButton({ sync, inHeader = false }: { sync: CloudSync; inHeader?: boolean }) {
+  const signOut = sync.signOut;
+  if (!signOut) return null;
+
+  const label = sync.signingOut ? "Cerrando sesión…" : "Cerrar sesión";
+  return (
+    <button
+      type="button"
+      className={inHeader ? "button topbar-sign-out" : "button"}
+      aria-label={label}
+      title={label}
+      disabled={sync.signingOut || sync.status === "saving"}
+      onClick={async () => {
+        if (
+          sync.status !== "saved" &&
+          !window.confirm(
+            "Hay cambios que todavía no se guardaron en tu cuenta. Si cierras sesión se perderán. ¿Cerrar sesión de todos modos?",
+          )
+        )
+          return;
+
+        try {
+          await signOut();
+        } catch {
+          window.alert("No se pudo cerrar sesión. Inténtalo de nuevo.");
+        }
+      }}
+    >
+      <LogOut aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  );
+}
 function Shell({
   state,
   sync,
@@ -237,6 +270,7 @@ function Shell({
             </span>
           )}
         </div>
+        <SignOutButton sync={sync} inHeader />
       </header>
       {sync.status === "conflict" && (
         <div className="conflict-bar" role="alert">
@@ -1807,23 +1841,7 @@ function SettingsPage({
             sesión se borra la copia de este dispositivo.
           </p>
           <div className="tools">
-            <button
-              className="button"
-              disabled={sync.status === "saving"}
-              onClick={() => {
-                if (
-                  sync.status !== "saved" &&
-                  !window.confirm(
-                    "Hay cambios que todavía no se guardaron en tu cuenta. Si cierras sesión se perderán. ¿Cerrar sesión de todos modos?",
-                  )
-                )
-                  return;
-                void sync.signOut?.();
-              }}
-            >
-              <LogOut />
-              Cerrar sesión
-            </button>
+            <SignOutButton sync={sync} />
           </div>
         </div>
       )}

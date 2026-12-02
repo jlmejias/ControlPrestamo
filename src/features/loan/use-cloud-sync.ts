@@ -10,6 +10,7 @@ export type CloudSync = {
   email: string | null;
   loadRemote: () => Promise<void>;
   keepMine: () => Promise<void>;
+  signingOut: boolean;
   signOut: (() => Promise<void>) | null;
 };
 
@@ -21,6 +22,7 @@ export function useCloudSync(
   const account = useCloudAccount();
   const userId = account?.userId;
   const [status, setStatus] = useState<SyncStatus>(account ? "saved" : "local");
+  const [signingOut, setSigningOut] = useState(false);
   const [retry, setRetry] = useState(0);
   const latest = useRef(state);
   latest.current = state;
@@ -112,6 +114,16 @@ export function useCloudSync(
     email: account?.email ?? null,
     loadRemote,
     keepMine,
-    signOut: account?.signOut ?? null,
+    signingOut,
+    signOut: account
+      ? async () => {
+          setSigningOut(true);
+          try {
+            await account.signOut();
+          } finally {
+            setSigningOut(false);
+          }
+        }
+      : null,
   };
 }
