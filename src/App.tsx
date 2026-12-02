@@ -45,6 +45,7 @@ import {
   monthlyPayment,
   registeredRows,
   schedule,
+  valueToday,
   totalInterest,
 } from "./features/loan/loan-calculations";
 import type { LoanState, Payment } from "./features/loan/loan-types";
@@ -1518,10 +1519,26 @@ const statusClass: Record<string, string> = {
   Posterior: "after",
 };
 function Amortization({ state }: { state: LoanState }) {
-  const rows = schedule(state.config, state.payments);
-  const current = rows.find(
-    (r) => r.status === "Parcial" || r.status === "Proyectado",
+  const scheduledRows = schedule(state.config, state.payments);
+  const registered = new Set(registeredRows(scheduledRows, state.payments));
+  // A projected payoff has the same schedule status as a recorded payoff.
+  const rows = scheduledRows.map((row) =>
+    row.status === "Liquidado" && row.due > 0 && !registered.has(row)
+      ? { ...row, status: "Proyectado" as const }
+      : row,
   );
+  const current = rows.find(
+    (row) => row.status === "Parcial" || row.status === "Proyectado",
+  );
+  const settled = current ? current.period - 1 : rows.length;
+  const capitalShare = (r: (typeof rows)[number]) => {
+    const base = r.principal + r.interest;
+    return base > 0 ? `${((r.principal / base) * 100).toFixed(1).replace(".", ",")} %` : "—";
+  };
+  const todayValue = (r: (typeof rows)[number]) => {
+    const v = valueToday(state.config, r, settled);
+    return v === null ? "—" : money(v);
+  };
   function goToCurrent() {
     if (!current) return;
     document
@@ -1561,6 +1578,15 @@ function Amortization({ state }: { state: LoanState }) {
         <div>
           <h2>Tabla de amortización</h2>
           <p>Proyección completa ajustada con cada pago y abono.</p>
+          <p className="table-help">
+            <b>% a capital:</b> porcentaje de la cuota que reduce el saldo, sin
+            contar abonos extra. <b>Valor hoy:</b> valor presente estimado del monto
+            pendiente de cada cuota, según la tasa mensual y los períodos desde
+            la última cuota cubierta.
+            {state.config.strategy === "reduce-term"
+              ? " Con esta estrategia, un abono al capital puede acortar el plazo."
+              : " Con esta estrategia, un abono al capital reduce el monto de las cuotas restantes."}
+          </p>
         </div>
         <div className="head-actions">
           {current && (
@@ -1588,10 +1614,12 @@ function Amortization({ state }: { state: LoanState }) {
                 "Abono capital",
                 "Capital cuota",
                 "Interés",
+                "% a capital",
+                "Valor hoy",
                 "Saldo final",
                 "Estado",
               ].map((h, i) => (
-                <th key={h} scope="col" className={i > 1 && i < 9 ? "n" : undefined}>
+                <th key={h} scope="col" className={i > 1 && i < 11 ? "n" : undefined}>
                   {h}
                 </th>
               ))}
@@ -1613,6 +1641,8 @@ function Amortization({ state }: { state: LoanState }) {
                 <td className="n">{r.extra > 0 ? money(r.extra) : "—"}</td>
                 <td className="n">{money(r.principal)}</td>
                 <td className="n">{money(r.interest)}</td>
+                <td className="n">{capitalShare(r)}</td>
+                <td className="n">{todayValue(r)}</td>
                 <td className="n">{money(r.closing)}</td>
                 <td>
                   <span className={`status ${statusClass[r.status]}`}>
